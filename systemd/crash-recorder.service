@@ -1,0 +1,9 @@
+[Unit]
+Description=Perekam kotak hitam (suhu/daya/baterai/memori) untuk menelusuri mati mendadak
+[Service]
+ExecStart=%h/.local/bin/crash-recorder
+Nice=19
+IOSchedulingClass=idle
+Restart=always
+[Install]
+WantedBy=default.target

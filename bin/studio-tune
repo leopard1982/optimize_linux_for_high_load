@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Menulis blok opsi JVM ke studio.vmoptions milik Android Studio (idempoten).
+#   studio-tune           pasang/perbarui     studio-tune --remove   hapus blok ini saja
+# STUDIO_CONFIG_ROOT dapat diganti (untuk pengujian). Studio harus pernah dijalankan sekali agar foldernya ada.
+ROOT="${STUDIO_CONFIG_ROOT:-$HOME/.config/Google}"
+BEGIN="# >>> optimize_linux_for_high_load >>>"; END="# <<< optimize_linux_for_high_load <<<"
+BLOCK="$BEGIN
+-Xms512m
+-Xmx2048m
+-XX:ReservedCodeCacheSize=512m
+-XX:SoftRefLRUPolicyMSPerMB=50
+-XX:CICompilerCount=2
+$END"
+mapfile -t DIRS < <(find "$ROOT" -maxdepth 1 -type d -name 'AndroidStudio*' 2>/dev/null | sort)
+if [ "${#DIRS[@]}" -eq 0 ]; then
+  echo "Android Studio belum pernah dijalankan (tidak ada $ROOT/AndroidStudio*). Jalankan sekali, lalu ulangi."; exit 0
+fi
+for d in "${DIRS[@]}"; do
+  F="$d/studio.vmoptions"; touch "$F"
+  [ -f "$F.bak-before-tune" ] || cp "$F" "$F.bak-before-tune"
+  tmp=$(mktemp); awk -v b="$BEGIN" -v e="$END" '$0==b{s=1;next} $0==e{s=0;next} !s' "$F" > "$tmp"
+  [ -s "$tmp" ] && [ "$(tail -c1 "$tmp")" != "" ] && echo >> "$tmp"
+  if [ "$1" = "--remove" ]; then cp "$tmp" "$F"; echo "dihapus: $F"
+  else { cat "$tmp"; echo "$BLOCK"; } > "$F"; echo "terpasang: $F"; fi
+  rm -f "$tmp"
+done

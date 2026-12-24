@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Jalankan perintah berat di devbuild.slice dengan prioritas lebih rendah dari desktop.
+# Contoh:  dev-heavy studio.sh     dev-heavy ./gradlew assembleDebug     dev-heavy emulator -avd Pixel_6
+# Atur batas RAM lunak sementara:  DEV_MEMHIGH=4G dev-heavy ...
+[ "$#" -ge 1 ] || { echo "Pemakaian: dev-heavy <perintah> [argumen...]" >&2; exit 2; }
+exec systemd-run --user --scope --slice=devbuild.slice --collect --quiet --same-dir \
+  ${DEV_MEMHIGH:+-p MemoryHigh="$DEV_MEMHIGH"} \
+  -- nice -n 5 ionice -c2 -n6 "$@"

@@ -1,0 +1,9 @@
+[Unit]
+Description=Beban kerja berat (build, emulator, IDE): kalah prioritas dari desktop saat rebutan CPU
+
+[Slice]
+# Bobot, bukan kuota: saat desktop menganggur build memakai semua CPU; saat desktop butuh, desktop menang (100 vs 50).
+CPUWeight=50
+IOWeight=50
+# Batas lunak: melewati ini proses diperlambat dan dipindah ke swap/zram, bukan dibunuh, sehingga desktop tidak beku.
+MemoryHigh=6G

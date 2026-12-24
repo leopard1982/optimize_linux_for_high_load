@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Menulis blok pengaturan Gradle yang hemat CPU/RAM ke ~/.gradle/gradle.properties (idempoten).
+#   gradle-tune           pasang/perbarui     gradle-tune --remove   hapus blok ini saja
+# GRADLE_USER_HOME dihormati (untuk pengujian).
+H="${GRADLE_USER_HOME:-$HOME/.gradle}"; F="$H/gradle.properties"
+BEGIN="# >>> optimize_linux_for_high_load >>>"; END="# <<< optimize_linux_for_high_load <<<"
+BLOCK="$BEGIN
+# Dikelola oleh gradle-tune; ubah di repo, bukan di sini.
+org.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=512m -XX:+UseParallelGC
+org.gradle.workers.max=2
+org.gradle.priority=low
+org.gradle.caching=true
+org.gradle.daemon.idletimeout=900000
+kotlin.daemon.jvmargs=-Xmx1g
+$END"
+mkdir -p "$H"; touch "$F"
+[ -f "$F.bak-before-tune" ] || cp "$F" "$F.bak-before-tune"
+tmp=$(mktemp); awk -v b="$BEGIN" -v e="$END" '$0==b{s=1;next} $0==e{s=0;next} !s' "$F" > "$tmp"
+[ -s "$tmp" ] && [ "$(tail -c1 "$tmp")" != "" ] && echo >> "$tmp"
+if [ "$1" = "--remove" ]; then cp "$tmp" "$F"; echo "blok dihapus dari $F"
+else
+  # peringatan bila kunci yang sama sudah ada di luar blok (nilai terakhir menang)
+  for k in org.gradle.jvmargs org.gradle.workers.max org.gradle.priority; do
+    grep -q "^$k=" "$tmp" && echo "peringatan: $k sudah diatur di luar blok di $F" >&2
+  done
+  { cat "$tmp"; echo "$BLOCK"; } > "$F"; echo "blok terpasang di $F"
+fi
+rm -f "$tmp"

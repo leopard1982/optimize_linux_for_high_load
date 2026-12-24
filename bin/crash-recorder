@@ -1,0 +1,25 @@
+#!/bin/bash
+# Perekam "kotak hitam": catat suhu, daya, baterai, memori tiap 5 detik ke disk (di-sync),
+# supaya jika laptop mati mendadak, baris terakhirnya menunjukkan apa yang terjadi.
+# Baca setelah kejadian: tail -n 30 ~/.local/share/crashlog/$(date +%F).csv
+DIR="$HOME/.local/share/crashlog"; mkdir -p "$DIR"
+B=/sys/class/power_supply/BAT0; AC=/sys/class/power_supply/ADP0/online
+for h in /sys/class/hwmon/hwmon*; do case "$(cat $h/name 2>/dev/null)" in coretemp) CT=$h/temp1_input;; nvme) NT=$h/temp1_input;; esac; done
+rd() { cat "$1" 2>/dev/null || echo -; }
+while :; do
+  f="$DIR/$(date +%F).csv"
+  [ -f "$f" ] || echo "waktu,cpu_C,nvme_C,frek_MHz,batas_pct,PL1_W,AC,bat_pct,bat_status,bat_V,daya_W,mem_avail_MB,swap_used_MB,psi_mem10,psi_cpu10,load1,top_proses,top_cpu_pct,emulator" > "$f"
+  find "$DIR" -name '*.csv' -mtime +7 -delete
+  cpu=$(( $(rd $CT)/1000 )); nv=$(( $(rd $NT)/1000 ))
+  fr=$(awk '{s+=$1} END{printf "%d", s/NR/1000}' /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq)
+  mp=$(rd /sys/devices/system/cpu/intel_pstate/max_perf_pct)
+  pl=$(( $(rd /sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw)/1000000 ))
+  v=$(awk '{printf "%.2f",$1/1000000}' $B/voltage_now); w=$(awk '{printf "%.1f",$1/1000000}' $B/power_now)
+  ma=$(awk '/MemAvailable/{printf "%d",$2/1024}' /proc/meminfo); su=$(awk '/SwapTotal/{t=$2}/SwapFree/{f=$2} END{printf "%d",(t-f)/1024}' /proc/meminfo)
+  pm=$(awk '/^some/{sub("avg10=","",$2);print $2}' /proc/pressure/memory); pc=$(awk '/^some/{sub("avg10=","",$2);print $2}' /proc/pressure/cpu)
+  top=$(ps -eo comm=,pcpu= --sort=-pcpu | head -1 | awk '{print $1","$2}')
+  emu=$(pgrep -c -f 'qemu-system|emulator/emulator' 2>/dev/null)
+  echo "$(date +%T),$cpu,$nv,$fr,$mp,$pl,$(rd $AC),$(rd $B/capacity),$(rd $B/status),$v,$w,$ma,$su,$pm,$pc,$(cut -d' ' -f1 /proc/loadavg),$top,${emu:-0}" >> "$f"
+  sync -d "$f" 2>/dev/null
+  sleep 5
+done
