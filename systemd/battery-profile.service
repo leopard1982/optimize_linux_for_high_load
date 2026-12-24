@@ -1,0 +1,8 @@
+[Unit]
+Description=Batasi CPU Chrome dan build berat saat memakai baterai
+[Service]
+ExecStart=%h/.local/bin/battery-profile watch
+Restart=on-failure
+Nice=10
+[Install]
+WantedBy=default.target

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Ringkasan RAM cepat: pemakaian, zram, swap, tekanan (PSI), pemakai terbesar, dan ambang earlyoom.
+free -m | awk 'NR==1||/^Mem|^Swap/'
+awk '{printf "zram: %.1f GB data -> %.1f GB RAM (rasio %.1fx)\n",$1/2^30,$2/2^30,($2>0?$1/$2:0)}' /sys/block/zram0/mm_stat 2>/dev/null
+awk 'NR>1{printf "swap %-12s %6d MB dipakai dari %6d MB (prioritas %s)\n",$1,$4/1024,$3/1024,$5}' /proc/swaps
+echo "tekanan memori : $(head -1 /proc/pressure/memory)"
+echo "tekanan cpu    : $(head -1 /proc/pressure/cpu)"
+echo "-- pemakai terbesar (gabungan proses)"
+ps -eo comm=,rss= | awk '{a[$1]+=$2;n[$1]++} END{for(k in a) printf "%6d MB %3d proses  %s\n",a[k]/1024,n[k],k}' | sort -rn | head -${TOP:-8}
+echo "-- earlyoom"; tr ' ' '\n' < /proc/$(pgrep -xo earlyoom)/cmdline 2>/dev/null | tr '\0' ' ' | grep -o -E '\-m [0-9]+|\-s [0-9]+' | paste -sd' ' | sed 's/^/ambang aktif: /'

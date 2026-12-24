@@ -6,12 +6,12 @@ H="${GRADLE_USER_HOME:-$HOME/.gradle}"; F="$H/gradle.properties"
 BEGIN="# >>> optimize_linux_for_high_load >>>"; END="# <<< optimize_linux_for_high_load <<<"
 BLOCK="$BEGIN
 # Dikelola oleh gradle-tune; ubah di repo, bukan di sini.
-org.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=512m -XX:+UseParallelGC
+org.gradle.jvmargs=-Xmx1536m -XX:MaxMetaspaceSize=512m -XX:+UseParallelGC
 org.gradle.workers.max=2
 org.gradle.priority=low
 org.gradle.caching=true
 org.gradle.daemon.idletimeout=900000
-kotlin.daemon.jvmargs=-Xmx1g
+kotlin.daemon.jvmargs=-Xmx768m
 $END"
 mkdir -p "$H"; touch "$F"
 [ -f "$F.bak-before-tune" ] || cp "$F" "$F.bak-before-tune"

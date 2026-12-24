@@ -49,3 +49,21 @@ Hasil di laptop pengembangan (i3-1115G4, 4 thread, RAM 11,7 GB): uji penyetelan 
 - Swap zram dengan zstd, `vm.swappiness` > 100 dan `vm.page-cluster=0` cocok dengan zram.
 - Penjaga OOM seperti `earlyoom` mencegah beku total.
 - Batasi daya paket jangka panjang (RAPL) dan redam berdasarkan suhu: lihat `cool-guard` di repo pendamping.
+
+## Pembaruan: anggaran RAM, baterai, dan hasil ukur
+
+- **RAM**: `earlyoom` memakai `-s 70 -p` (`-s 10` lama tidak pernah bekerja sebelum swap disk macet; lihat `system/earlyoom-tune.sh`, perlu root).
+  Chrome dibatasi `MemoryHigh=2500M` (tetap berjalan, kelebihan ke zram), desktop dilindungi `MemoryLow` (plasmashell 700M, kwin 300M),
+  `devbuild.slice` `MemoryHigh=7G`, Gradle 1,5 GB / Kotlin 768 MB, Studio 2 GB, AVD emulator 1,5 GB.
+- **Semua service tetap hidup** (MariaDB, PostgreSQL, Redis, Docker/Mongo, tailscale). `system/lowprio-services.sh` (root) memberi database latar
+  `CPUWeight=50`/`IOWeight=50` sehingga mengalah ke desktop saat beban tinggi, tanpa dimatikan.
+- **Baterai**: `battery-profile` (service user) memasang `CPUQuota=200%` pada Chrome dan `devbuild.slice` hanya saat tanpa charger, dicabut saat AC.
+  Aplikasi panggilan (Zoom, Discord, TeamViewer) tidak pernah dibatasi. `cool-guard` (repo pendamping) punya profil baterai (PL1 8 W / PL2 10 W, plafon 55%).
+- **Terukur di baterai (idle ~8,7 W)**: 4 thread sibuk hanya menaikkan daya ~1 W (rata-rata 9,8 W, puncak 10,1 W), suhu CPU 43-44 C; tanpa lonjakan.
+  `battery-profile` tidak memberi selisih terukur pada uji itu (10,0 W vs 9,75 W, dalam derau), jadi anggap sebagai pembatas pengaman, bukan penghemat.
+  Uji A/B Chrome terganggu aplikasi yang dibuka saat uji sehingga bukan kesimpulan.
+- **Emulator**: uji 1 dihentikan pengaman (MemAvailable 325 MB); setelah anggaran diperketat uji 2 lulus
+  (boot 24 dtk, jitter p99 1,8 ms saat beban, puncak 57 C, puncak PSI memori 7).
+- **Uji**: `tests/stability-check.sh`, `tests/test-battery.sh`, `tests/db-load.sh` (Postgres, MariaDB, Redis, Mongo paralel; kredensial hanya lewat variabel lingkungan), `tests/soak-until.sh`.
+- Catatan: beban Java hanyalah pengganti Studio/Gradle; Android Studio asli belum dijalankan; zram hampir penuh saat banyak aplikasi terbuka,
+  jadi menutup tab Chrome yang berat lebih berpengaruh daripada tuning apa pun.

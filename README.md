@@ -49,3 +49,22 @@ Result on the development laptop (i3-1115G4, 4 threads, 11.7 GB RAM): tuning tes
 - zram swap with zstd, `vm.swappiness` > 100 and `vm.page-cluster=0` work well with zram.
 - An OOM guard such as `earlyoom` prevents full freezes.
 - Cap sustained package power (RAPL) and throttle by temperature: see `cool-guard` in the companion repo.
+
+## Update: RAM budget, battery, and measured results
+
+- **RAM**: `earlyoom` runs with `-s 70 -p` (the old `-s 10` never fired before disk-swap thrash; see `system/earlyoom-tune.sh`, needs root).
+  Chrome is capped with `MemoryHigh=2500M` (it keeps running, extra pages go to zram), the desktop is protected with `MemoryLow`
+  (plasmashell 700M, kwin 300M), `devbuild.slice` has `MemoryHigh=7G`, Gradle 1.5 GB / Kotlin 768 MB, Studio 2 GB, emulator AVD 1.5 GB.
+- **Services stay running** (MariaDB, PostgreSQL, Redis, Docker/Mongo, tailscale). `system/lowprio-services.sh` (root) gives the
+  background databases `CPUWeight=50`/`IOWeight=50`, so they yield to the desktop under load instead of being stopped.
+- **Battery**: `battery-profile` (user service) applies `CPUQuota=200%` to Chrome and `devbuild.slice` only while unplugged, and removes it on AC.
+  Interactive call apps (Zoom, Discord, TeamViewer) are never capped. `cool-guard` (companion repo) has a battery profile (PL1 8 W / PL2 10 W, ceiling 55%).
+- **Measured on battery (idle ~8.7 W)**: 4 busy threads raised draw by only ~1 W (9.8 W avg, 10.1 W peak) with CPU temperature at 43-44 C;
+  no spike. `battery-profile` made no measurable difference in that test (10.0 W vs 9.75 W within noise), so treat it as a safety cap, not a saving.
+  The Chrome A/B test was disturbed by apps launched during it and is not a conclusion.
+- **Emulator**: test 1 was aborted by the safety guard (MemAvailable 325 MB); after tightening the budget test 2 passed
+  (boot 24 s, desktop wake-up jitter p99 1.8 ms under load, peak 57 C, PSI memory peak 7).
+- **Tests**: `tests/stability-check.sh` (parallel RAM/CPU/load/PSI/temperature/battery/services check), `tests/test-battery.sh`,
+  `tests/db-load.sh` (Postgres, MariaDB, Redis, Mongo in parallel; credentials only via environment variables), `tests/soak-until.sh`.
+- Caveats: the Java load is a stand-in for Studio/Gradle; real Android Studio was not run; zram is nearly full when many apps are open,
+  so closing heavy Chrome tabs helps more than any tuning.

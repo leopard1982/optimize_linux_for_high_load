@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Saat memakai baterai: batasi CPU Chrome dan pekerjaan berat (devbuild.slice) agar tarikan daya tidak melonjak.
+# Saat tercolok charger: semua batas dicabut. Tidak ada proses yang dihentikan.
+#   battery-profile watch      pantau sumber daya (untuk service)     battery-profile apply-bat | apply-ac
+# BAT_CHROME_QUOTA / BAT_DEV_QUOTA (default 200% = 2 dari 4 thread). AC_PATH untuk simulasi uji.
+AC=${AC_PATH:-/sys/class/power_supply/ADP0/online}
+apply() { # $1 = 1 bila di baterai
+  if [ "$1" = 1 ]; then qc=${BAT_CHROME_QUOTA:-200%}; qd=${BAT_DEV_QUOTA:-200%}; else qc=""; qd=""; fi
+  for u in $(systemctl --user list-units --plain --no-legend 'app-com.google.Chrome-*.scope' | awk '{print $1}'); do
+    systemctl --user set-property --runtime "$u" CPUQuota="$qc" 2>/dev/null
+  done
+  systemctl --user set-property --runtime devbuild.slice CPUQuota="$qd" 2>/dev/null
+}
+case "${1:-watch}" in
+  apply-bat) apply 1;; apply-ac) apply 0;;
+  watch)
+    state=""; n=0
+    while :; do
+      [ "$(cat "$AC" 2>/dev/null)" = 1 ] && now=ac || now=bat
+      # terapkan saat berganti, dan tiap ±30 dtk (menangkap Chrome yang baru dibuka)
+      if [ "$now" != "$state" ] || [ $((n % 6)) = 0 ]; then [ "$now" = bat ] && apply 1 || apply 0; fi
+      [ "$now" != "$state" ] && { state=$now; logger -t battery-profile "sumber daya: $now"; }
+      n=$((n+1)); sleep 5
+    done;;
+  *) echo "pakai: battery-profile watch|apply-bat|apply-ac" >&2; exit 2;;
+esac

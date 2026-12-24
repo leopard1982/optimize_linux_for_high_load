@@ -6,4 +6,4 @@ Description=Beban kerja berat (build, emulator, IDE): kalah prioritas dari deskt
 CPUWeight=50
 IOWeight=50
 # Batas lunak: melewati ini proses diperlambat dan dipindah ke swap/zram, bukan dibunuh, sehingga desktop tidak beku.
-MemoryHigh=6G
+MemoryHigh=7G
