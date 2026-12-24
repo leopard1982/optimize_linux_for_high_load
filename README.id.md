@@ -50,15 +50,15 @@ Hasil di laptop pengembangan (i3-1115G4, 4 thread, RAM 11,7 GB): uji penyetelan 
 - Penjaga OOM seperti `earlyoom` mencegah beku total.
 - Batasi daya paket jangka panjang (RAPL) dan redam berdasarkan suhu: lihat `cool-guard` di repo pendamping.
 
-## Pembaruan: anggaran RAM, baterai, dan hasil ukur
+## Pembaruan: anggaran RAM, baterai, audio, dan hasil ukur
 
 - **RAM**: `earlyoom` memakai `-s 70 -p` (`-s 10` lama tidak pernah bekerja sebelum swap disk macet; lihat `system/earlyoom-tune.sh`, perlu root).
   Chrome dibatasi `MemoryHigh=2500M` (tetap berjalan, kelebihan ke zram), desktop dilindungi `MemoryLow` (plasmashell 700M, kwin 300M),
   `devbuild.slice` `MemoryHigh=7G`, Gradle 1,5 GB / Kotlin 768 MB, Studio 2 GB, AVD emulator 1,5 GB.
 - **Semua service tetap hidup** (MariaDB, PostgreSQL, Redis, Docker/Mongo, tailscale). `system/lowprio-services.sh` (root) memberi database latar
   `CPUWeight=50`/`IOWeight=50` sehingga mengalah ke desktop saat beban tinggi, tanpa dimatikan.
-- **Baterai**: `battery-profile` (service user) memasang `CPUQuota=200%` pada Chrome dan `devbuild.slice` hanya saat tanpa charger, dicabut saat AC.
-  Aplikasi panggilan (Zoom, Discord, TeamViewer) tidak pernah dibatasi. `cool-guard` (repo pendamping) punya profil baterai (PL1 8 W / PL2 10 W, plafon 55%).
+- **Baterai**: `battery-profile` (service user) menahan `devbuild.slice` (build) dengan kuota CPU berdasarkan daya baterai terukur, dicabut saat AC.
+  **Chrome sengaja TIDAK diberi `CPUQuota`**: kuota cgroup adalah batas keras per 100 ms yang menghentikan semua thread, termasuk thread audio, dan membuat audio YouTube putus-putus. Aplikasi panggilan (Zoom, Discord, TeamViewer) tidak pernah dibatasi. `cool-guard` (repo pendamping) punya profil baterai (PL1 8 W / PL2 10 W, plafon 55%).
 - **Terukur di baterai (idle ~8,7 W)**: 4 thread sibuk hanya menaikkan daya ~1 W (rata-rata 9,8 W, puncak 10,1 W), suhu CPU 43-44 C; tanpa lonjakan.
   `battery-profile` tidak memberi selisih terukur pada uji itu (10,0 W vs 9,75 W, dalam derau), jadi anggap sebagai pembatas pengaman, bukan penghemat.
   Uji A/B Chrome terganggu aplikasi yang dibuka saat uji sehingga bukan kesimpulan.
@@ -67,3 +67,11 @@ Hasil di laptop pengembangan (i3-1115G4, 4 thread, RAM 11,7 GB): uji penyetelan 
 - **Uji**: `tests/stability-check.sh`, `tests/test-battery.sh`, `tests/db-load.sh` (Postgres, MariaDB, Redis, Mongo paralel; kredensial hanya lewat variabel lingkungan), `tests/soak-until.sh`.
 - Catatan: beban Java hanyalah pengganti Studio/Gradle; Android Studio asli belum dijalankan; zram hampir penuh saat banyak aplikasi terbuka,
   jadi menutup tab Chrome yang berat lebih berpengaruh daripada tuning apa pun.
+
+### Pelajaran dari pengukuran (termasuk koreksi)
+
+- **Audio**: PipeWire/WirePlumber/pipewire-pulse diberi `CPUWeight=1000`, `IOWeight=500`, `MemoryLow=64M` (`systemd/pipewire*.service.d`). Suara tetap bersih dengan OBS, GIMP, Inkscape, Zoom, dan Kdenlive terbuka.
+- **Batas frekuensi bisa menambah daya.** Di laptop uji, aturan baterai yang sudah ada mengunci CPU ke **800 MHz saat baterai <=50%**; menaikkannya ke 2000 MHz menurunkan daya dari 10,6-11,3 W ke 9,7-9,9 W (pekerjaan selesai lebih cepat, CPU kembali idle) dan menghilangkan video tersendat. Periksa `scaling_max_freq` sebelum menambah batas sendiri.
+- **Target daya tetap tidak tercapai hanya dengan batas CPU.** Dengan banyak aplikasi terbuka daya 11-12,5 W; menekan `max_perf_pct` ke lantai hanya menghemat ~0,5 W. Hampir idle terukur 7,6-8,7 W. `cool-guard` punya target daya berumpan balik opsional (`BAT_W_MAX`, mati bawaan) yang melepas diri bila CPU terbukti bukan penyebab.
+- Uji nyata Gradle + emulator: build release Flutter (AGP diperbaiki pada salinan) 722 dtk, puncak RAM scope ~3,9 GB, tanpa OOM. Emulator berhenti bersih sekitar menit ke-3 tanpa sebab yang terbukti, jadi sebagian besar build berjalan tanpa emulator.
+- Hibernate-resume dan perilaku baterai rendah bergantung pada mesin; verifikasi di mesin Anda.

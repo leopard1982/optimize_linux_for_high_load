@@ -50,15 +50,15 @@ Result on the development laptop (i3-1115G4, 4 threads, 11.7 GB RAM): tuning tes
 - An OOM guard such as `earlyoom` prevents full freezes.
 - Cap sustained package power (RAPL) and throttle by temperature: see `cool-guard` in the companion repo.
 
-## Update: RAM budget, battery, and measured results
+## Update: RAM budget, battery, audio, and measured results
 
 - **RAM**: `earlyoom` runs with `-s 70 -p` (the old `-s 10` never fired before disk-swap thrash; see `system/earlyoom-tune.sh`, needs root).
   Chrome is capped with `MemoryHigh=2500M` (it keeps running, extra pages go to zram), the desktop is protected with `MemoryLow`
   (plasmashell 700M, kwin 300M), `devbuild.slice` has `MemoryHigh=7G`, Gradle 1.5 GB / Kotlin 768 MB, Studio 2 GB, emulator AVD 1.5 GB.
 - **Services stay running** (MariaDB, PostgreSQL, Redis, Docker/Mongo, tailscale). `system/lowprio-services.sh` (root) gives the
   background databases `CPUWeight=50`/`IOWeight=50`, so they yield to the desktop under load instead of being stopped.
-- **Battery**: `battery-profile` (user service) applies `CPUQuota=200%` to Chrome and `devbuild.slice` only while unplugged, and removes it on AC.
-  Interactive call apps (Zoom, Discord, TeamViewer) are never capped. `cool-guard` (companion repo) has a battery profile (PL1 8 W / PL2 10 W, ceiling 55%).
+- **Battery**: `battery-profile` (user service) holds `devbuild.slice` (builds) to a CPU quota chosen from the measured battery power, and removes it on AC.
+  **Chrome is deliberately NOT given a `CPUQuota`**: a cgroup quota is a hard cap per 100 ms that stalls every thread, including the audio thread, and caused crackling YouTube audio. Call apps (Zoom, Discord, TeamViewer) are never capped. `cool-guard` (companion repo) has a battery profile (PL1 8 W / PL2 10 W, ceiling 55%).
 - **Measured on battery (idle ~8.7 W)**: 4 busy threads raised draw by only ~1 W (9.8 W avg, 10.1 W peak) with CPU temperature at 43-44 C;
   no spike. `battery-profile` made no measurable difference in that test (10.0 W vs 9.75 W within noise), so treat it as a safety cap, not a saving.
   The Chrome A/B test was disturbed by apps launched during it and is not a conclusion.
@@ -68,3 +68,11 @@ Result on the development laptop (i3-1115G4, 4 threads, 11.7 GB RAM): tuning tes
   `tests/db-load.sh` (Postgres, MariaDB, Redis, Mongo in parallel; credentials only via environment variables), `tests/soak-until.sh`.
 - Caveats: the Java load is a stand-in for Studio/Gradle; real Android Studio was not run; zram is nearly full when many apps are open,
   so closing heavy Chrome tabs helps more than any tuning.
+
+### Lessons from measurement (corrections included)
+
+- **Audio**: PipeWire/WirePlumber/pipewire-pulse get `CPUWeight=1000`, `IOWeight=500`, `MemoryLow=64M` (`systemd/pipewire*.service.d`). Sound stayed clean with OBS, GIMP, Inkscape, Zoom and Kdenlive open.
+- **A frequency cap can cost power.** On the test laptop a pre-existing battery rule pinned the CPU to **800 MHz at <=50% battery**; raising it to 2000 MHz lowered draw from 10.6-11.3 W to 9.7-9.9 W (work finishes sooner, CPU returns to idle) and fixed stuttering video. Check `scaling_max_freq` before adding your own limits.
+- **A fixed power target is not reachable by CPU limits alone.** With many apps open the laptop drew 11-12.5 W; capping `max_perf_pct` to the floor saved only ~0.5 W. Near idle it measured 7.6-8.7 W. `cool-guard` keeps an optional closed-loop target (`BAT_W_MAX`, off by default) that releases itself when the CPU is proven not to be the cause.
+- Real Gradle + emulator test: a Flutter release build (AGP patched in a copy) took 722 s, peak scope RAM ~3.9 GB, no OOM. The emulator exited cleanly ~3 min in for an unestablished reason, so most of that build ran without it.
+- Hibernate-resume and the low-battery behaviour depend on the machine; verify yours.
