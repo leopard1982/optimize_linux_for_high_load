@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Menjalankan flutter dalam devbuild.slice: kalah prioritas dari desktop/audio/Zoom, RAM lunak (reclaim ke zram) bukan dibunuh.
+# Di baterai CPU dibatasi 200%, di charger 300%. Build release tanpa --target-platform membuat 3 AOT (arm, arm64, x64):
+# untuk uji/pemakaian sendiri pakai:  flutter build apk --release --target-platform android-arm64
+Q=200%; [ "$(cat /sys/class/power_supply/ADP0/online 2>/dev/null)" = 1 ] && Q=300%
+case " $* " in *" build "*" --release"*|*" build "*"apk"*|*" build "*"appbundle"*)
+  case " $* " in *--target-platform*|*--split-per-abi*) ;; *) echo "[flutter-limited] saran: tambahkan --target-platform android-arm64 (3x lebih ringan CPU/RAM)" >&2;; esac;; esac
+exec systemd-run --user --scope --same-dir --collect --slice=devbuild.slice \
+  -p CPUQuota=$Q -p MemoryHigh=4500M -p MemoryMax=6G -p MemorySwapMax=4G \
+  nice -n 5 ionice -c2 -n6 flutter "$@"

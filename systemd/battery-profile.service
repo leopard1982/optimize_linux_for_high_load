@@ -1,7 +1,7 @@
 [Unit]
-Description=Batasi CPU Chrome dan build berat saat memakai baterai
+Description=Tahan daya baterai 8-8.6 W: setel batas CPU Chrome dan build berdasarkan daya nyata
 [Service]
-ExecStart=%h/.local/bin/battery-profile watch
+ExecStart=%h/.local/bin/battery-profile govern
 Restart=on-failure
 Nice=10
 [Install]
